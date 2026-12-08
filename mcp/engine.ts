@@ -5,7 +5,7 @@ import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import qrcode from "qrcode-generator";
 import { createPayload, type FieldValues } from "../src/data";
-import { buildQrOptions, byteCapacity, utf8Binary } from "../src/qr-options";
+import { buildQrOptions, byteCapacity, normalizeQrSvg, utf8Binary } from "../src/qr-options";
 import { jobSchema, type Job } from "./schema";
 
 export function payloadFor(content: Job["content"]): string {
@@ -61,8 +61,7 @@ export async function render(input: unknown) {
   try {
     const raw = await qr.getRawData("svg");
     if (!raw) throw new Error("SVG generation failed.");
-    // resvg does not resolve the quoted fragment URLs emitted by this renderer.
-    const svg = raw.toString().replace(/url\('#([^']+)'\)/g, "url(#$1)");
+    const svg = normalizeQrSvg(raw.toString());
     const png = new Resvg(svg).render().asPng();
     const decodedPng = PNG.sync.read(png);
     const pixels = new Uint8ClampedArray(decodedPng.data);

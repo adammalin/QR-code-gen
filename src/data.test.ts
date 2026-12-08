@@ -52,6 +52,18 @@ describe("QR payload builders", () => {
     expect(payload).toContain("FN:Ada Lovelace");
     expect(payload).toContain("EMAIL:ada@example.com");
     expect(payload).not.toContain("ORG:");
+    expect(payload).not.toContain("URL:");
+  });
+
+  it("validates contact websites before encoding them", () => {
+    const contactName = "Ada Lovelace";
+    for (const contactUrl of ["ftp://example.invalid", "http://["]) {
+      expect(createPayload("contact", { contactName, contactUrl }).error).toBe("Enter a valid contact website.");
+    }
+    const contactUrl = "ornl.sharepoint.com/sites/scan-test";
+    const payload = createPayload("contact", { contactName, contactUrl });
+    expect(payload.error).toBeNull();
+    expect(payload.value).toContain(`URL:https://${contactUrl}\n`);
   });
 
   it("rejects out-of-range coordinates", () => {

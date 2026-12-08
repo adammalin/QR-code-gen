@@ -28,6 +28,11 @@ export function utf8Binary(value: string): string {
   return String.fromCharCode(...new TextEncoder().encode(value));
 }
 
+// resvg does not resolve the quoted fragment URLs emitted by qr-code-styling.
+export function normalizeQrSvg(svg: string): string {
+  return svg.replace(/url\('#([^']+)'\)/g, "url(#$1)");
+}
+
 export function moduleMargin(data: string, size: number, errorLevel: ErrorLevel, quietModules: number): number {
   const matrix = qrcode(0, errorLevel);
   matrix.addData(utf8Binary(data), "Byte");

@@ -5,7 +5,7 @@ import "@fontsource/mulish/latin-800.css";
 import QRCodeStyling, { type Options } from "qr-code-styling";
 import { createPayload, isOrnlDestination, type FieldValues, type QRDataType } from "./data";
 import "./style.css";
-import { buildQrOptions, defaultDesign, byteCapacity, moduleMargin, type DesignState } from "./qr-options";
+import { buildQrOptions, defaultDesign, byteCapacity, moduleMargin, normalizeQrSvg, type DesignState } from "./qr-options";
 
 import type { DotStyle, EyeStyle, ErrorLevel } from "./qr-options";
 import { connectCompanion } from "./companion";
@@ -99,16 +99,18 @@ app.innerHTML = `
             ${dataTypes
               .map(
                 ({ id, label, short }) => `
-                <button class="type-button${id === currentType ? " is-active" : ""}" type="button" role="tab" aria-selected="${id === currentType}" data-type="${id}">
+                <button id="type-tab-${id}" class="type-button" type="button" role="tab" aria-controls="type-panel" data-type="${id}">
                   <span aria-hidden="true">${short}</span>${label}
                 </button>`,
               )
               .join("")}
           </div>
-          <div id="type-fields" class="field-grid" aria-live="polite"></div>
-          <div id="destination-access" class="destination-access" hidden>
-            <p id="destination-access-check" role="status"></p>
-            <p id="destination-access-note">QR codes keep the destination’s existing sign-in and network requirements. Before printing or sharing, test the link on the devices and networks your audience will use.</p>
+          <div id="type-panel" role="tabpanel">
+            <div id="type-fields" class="field-grid" aria-live="polite"></div>
+            <div id="destination-access" class="destination-access">
+              <p id="destination-access-check" role="status"></p>
+              <p id="destination-access-note" hidden>QR codes keep the destination’s existing sign-in and network requirements. Before printing or sharing, test the link on the devices and networks your audience will use.</p>
+            </div>
           </div>
         </div>
 
@@ -224,6 +226,7 @@ app.innerHTML = `
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 `;
 
+const contentTabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-type]"));
 const fieldsHost = getElement<HTMLDivElement>("type-fields");
 const previewHost = getElement<HTMLDivElement>("qr-preview");
 
@@ -235,10 +238,6 @@ void connectCompanion({
   getState: () => ({ type: currentType, fields: { ...fields }, design: { ...design } }) as EditorState,
   apply(state) {
     currentType = state.type; fields = { ...defaultFields, ...state.fields } as FieldValues; design = { ...state.design };
-    document.querySelectorAll<HTMLButtonElement>("[data-type]").forEach(button => {
-      const active = button.dataset.type === currentType;
-      button.classList.toggle("is-active", active); button.setAttribute("aria-selected", String(active));
-    });
     renderTypeFields(); syncAllDesignControls(); updateAll();
   },
   status(message, conflict = false) { getElement("agent-status").textContent = message; getElement("agent-reload").hidden = !conflict; },
@@ -263,7 +262,6 @@ if (registerBrowserTools({
     fields = { ...defaultFields, ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === "number" ? String(v) : v])) };
     design = { ...job.design, quietZone: 0 };
     design.quietZone = moduleMargin(payload.value, design.size, design.errorLevel, job.design.quietZoneModules) / design.size * 100;
-    document.querySelector<HTMLButtonElement>(`[data-type="${currentType}"]`)?.click();
     renderTypeFields(); syncAllDesignControls(); updateAll();
     return { applied: true, type: currentType };
   },
@@ -283,16 +281,29 @@ if (registerBrowserTools({
 }
 
 function wireEvents(): void {
+  app?.addEventListener("keydown", (event) => {
+    const index = contentTabs.indexOf(event.target as HTMLButtonElement);
+    if (index === -1 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const last = contentTabs.length - 1;
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft": next = index === 0 ? last : index - 1; break;
+      case "ArrowRight": next = index === last ? 0 : index + 1; break;
+      case "Home": next = 0; break;
+      case "End": next = last; break;
+      default: return;
+    }
+    event.preventDefault();
+    if (next === index) return;
+    contentTabs[next].click();
+    contentTabs[next].focus();
+  });
+
   app?.addEventListener("click", async (event) => {
     const target = event.target as HTMLElement;
     const typeButton = target.closest<HTMLButtonElement>("[data-type]");
     if (typeButton) {
       currentType = typeButton.dataset.type as QRDataType;
-      document.querySelectorAll<HTMLButtonElement>("[data-type]").forEach((button) => {
-        const active = button === typeButton;
-        button.classList.toggle("is-active", active);
-        button.setAttribute("aria-selected", String(active));
-      });
       renderTypeFields();
       updateAll();
       return;
@@ -418,6 +429,14 @@ function wireEvents(): void {
 }
 
 function renderTypeFields(): void {
+  for (const tab of contentTabs) {
+    const active = tab.dataset.type === currentType;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
+  getElement("type-panel").setAttribute("aria-labelledby", `type-tab-${currentType}`);
+
   const templates: Record<QRDataType, string> = {
     url: `${inputField("url", "Website URL", "url", "https://example.org", true, "full")}`,
     text: `${textAreaField("text", "Text", "Type or paste the text to encode", true, "full")}`,
@@ -443,8 +462,9 @@ function updateAll(): void {
   const showReminder = typeof url === "string";
   const needsCheck = showReminder && isOrnlDestination(url);
   const access = getElement("destination-access");
-  access.hidden = !showReminder;
+  access.classList.toggle("destination-access--visible", showReminder);
   access.classList.toggle("destination-access--ornl", needsCheck);
+  getElement("destination-access-note").hidden = !showReminder;
   const check = getElement("destination-access-check");
   const message = needsCheck ? "This ORNL destination may require sign-in or access from the Lab network. A personal phone or visitor may be unable to open it." : "";
   if (check.textContent !== message) check.textContent = message;
@@ -514,7 +534,10 @@ async function exportQr(extension: "png" | "svg", button: HTMLButtonElement): Pr
     const qr = new QRCodeStyling(buildOptions(design.size, payload.value));
     const raw = await qr.getRawData(extension);
     if (!raw) throw new Error("The QR file could not be created.");
-    const blob = raw instanceof Blob ? raw : new Blob([new Uint8Array(raw)], { type: extension === "svg" ? "image/svg+xml" : "image/png" });
+    let blob = raw instanceof Blob ? raw : new Blob([new Uint8Array(raw)], { type: "image/png" });
+    if (extension === "svg") {
+      blob = new Blob([normalizeQrSvg(await blob.text())], { type: "image/svg+xml" });
+    }
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;

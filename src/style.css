@@ -347,7 +347,7 @@ h1 span {
   grid-column: 1 / -1;
 }
 
-.destination-access {
+.destination-access--visible {
   margin-top: 12px;
   padding: 10px 12px;
   border-left: 3px solid var(--ornl-graphite);
