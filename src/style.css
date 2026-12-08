@@ -347,6 +347,24 @@ h1 span {
   grid-column: 1 / -1;
 }
 
+.destination-access--visible {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--ornl-graphite);
+  background: var(--page);
+  color: var(--ornl-dark-matter);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.destination-access--ornl {
+  border-color: var(--ornl-forge);
+  background: color-mix(in srgb, var(--ornl-forge) 14%, var(--ornl-polar));
+}
+
+.destination-access p { margin: 0; }
+#destination-access-check:not(:empty) { margin-bottom: 4px; font-weight: 800; }
+
 input[type="text"],
 input[type="url"],
 input[type="email"],

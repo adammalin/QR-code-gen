@@ -23,6 +23,14 @@ export function normalizeUrl(value: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+export function isOrnlDestination(value: string): boolean {
+  const { value: url, error } = createPayload("url", { url: value });
+  if (error) return false;
+  const host = new URL(url).hostname.replace(/\.$/, "");
+  return host === "ornl.sharepoint.com" || host === "ornl-my.sharepoint.com"
+    || (host.endsWith(".ornl.gov") && host !== "www.ornl.gov");
+}
+
 function escapeWifi(value: string): string {
   return value.replace(/([\\;,\":])/g, "\\$1");
 }
@@ -123,9 +131,10 @@ export function createPayload(type: QRDataType, fields: FieldValues): PayloadRes
       const organization = stringField(fields, "organization");
       const phone = stringField(fields, "contactPhone");
       const email = stringField(fields, "contactEmail");
-      const website = normalizeUrl(stringField(fields, "contactUrl"));
+      const contactUrl = stringField(fields, "contactUrl");
       if (email && !emailPattern.test(email)) return { value: "", error: "Enter a valid contact email address." };
-      if (website && createPayload("url", { url: website }).error) return { value: "", error: "Enter a valid contact website." };
+      const website = contactUrl ? createPayload("url", { url: contactUrl }) : null;
+      if (website?.error) return { value: "", error: "Enter a valid contact website." };
       const lines = [
         "BEGIN:VCARD",
         "VERSION:3.0",
@@ -135,7 +144,7 @@ export function createPayload(type: QRDataType, fields: FieldValues): PayloadRes
       if (organization) lines.push(`ORG:${escapeVCard(organization)}`);
       if (phone) lines.push(`TEL;TYPE=CELL:${escapeVCard(phone)}`);
       if (email) lines.push(`EMAIL:${escapeVCard(email)}`);
-      if (website) lines.push(`URL:${escapeVCard(website)}`);
+      if (website) lines.push(`URL:${escapeVCard(website.value)}`);
       lines.push("END:VCARD");
       return { value: lines.join("\n"), error: null };
     }

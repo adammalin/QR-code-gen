@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { createPayload, normalizeUrl } from "./data";
+import { createPayload, isOrnlDestination, normalizeUrl } from "./data";
 
 describe("QR payload builders", () => {
   it("normalizes a web address", () => {
     expect(normalizeUrl("ornl.gov")).toBe("https://ornl.gov");
     expect(normalizeUrl("http://example.com")).toBe("http://example.com");
+  });
+
+  it("flags likely ORNL access constraints without rejecting a destination", () => {
+    for (const url of ["ornl.sharepoint.com/sites/example", "https://ORNL-MY.SharePoint.com.", "https://intranet.ornl.gov:8080/"]) {
+      expect(isOrnlDestination(url)).toBe(true);
+      expect(createPayload("url", { url }).error).toBeNull();
+    }
+  });
+
+  it("does not flag the public home page, unrelated tenants, lookalikes or invalid URLs", () => {
+    for (const url of ["ornl.gov", "www.ornl.gov", "example.sharepoint.com", "https://intranet.ornl.gov.example.org", "https://example.org/?redirect=ornl.sharepoint.com", "https://ornl.sharepoint.com@example.org", "mailto:user@ornl.gov", ""]) {
+      expect(isOrnlDestination(url)).toBe(false);
+    }
   });
 
   it("creates an encoded email payload", () => {
@@ -39,6 +52,18 @@ describe("QR payload builders", () => {
     expect(payload).toContain("FN:Ada Lovelace");
     expect(payload).toContain("EMAIL:ada@example.com");
     expect(payload).not.toContain("ORG:");
+    expect(payload).not.toContain("URL:");
+  });
+
+  it("validates contact websites before encoding them", () => {
+    const contactName = "Ada Lovelace";
+    for (const contactUrl of ["ftp://example.invalid", "http://["]) {
+      expect(createPayload("contact", { contactName, contactUrl }).error).toBe("Enter a valid contact website.");
+    }
+    const contactUrl = "ornl.sharepoint.com/sites/scan-test";
+    const payload = createPayload("contact", { contactName, contactUrl });
+    expect(payload.error).toBeNull();
+    expect(payload.value).toContain(`URL:https://${contactUrl}\n`);
   });
 
   it("rejects out-of-range coordinates", () => {
