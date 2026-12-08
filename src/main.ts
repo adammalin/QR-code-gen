@@ -3,7 +3,7 @@ import "@fontsource/mulish/latin-600.css";
 import "@fontsource/mulish/latin-700.css";
 import "@fontsource/mulish/latin-800.css";
 import QRCodeStyling, { type Options } from "qr-code-styling";
-import { createPayload, type FieldValues, type QRDataType } from "./data";
+import { createPayload, isOrnlDestination, type FieldValues, type QRDataType } from "./data";
 import "./style.css";
 import { buildQrOptions, defaultDesign, byteCapacity, moduleMargin, type DesignState } from "./qr-options";
 
@@ -106,6 +106,10 @@ app.innerHTML = `
               .join("")}
           </div>
           <div id="type-fields" class="field-grid" aria-live="polite"></div>
+          <div id="destination-access" class="destination-access" hidden>
+            <p id="destination-access-check" role="status"></p>
+            <p id="destination-access-note">QR codes keep the destination’s existing sign-in and network requirements. Before printing or sharing, test the link on the devices and networks your audience will use.</p>
+          </div>
         </div>
 
         <div class="panel-section">
@@ -435,6 +439,15 @@ function designWifiPassword(): string {
 function updateAll(): void {
   companion?.changed();
   const payload = createPayload(currentType, fields);
+  const url = currentType === "url" ? fields.url : currentType === "contact" ? fields.contactUrl : undefined;
+  const showReminder = typeof url === "string";
+  const needsCheck = showReminder && isOrnlDestination(url);
+  const access = getElement("destination-access");
+  access.hidden = !showReminder;
+  access.classList.toggle("destination-access--ornl", needsCheck);
+  const check = getElement("destination-access-check");
+  const message = needsCheck ? "This ORNL destination may require sign-in or access from the Lab network. A personal phone or visitor may be unable to open it." : "";
+  if (check.textContent !== message) check.textContent = message;
   const payloadBytes = new TextEncoder().encode(payload.value).length;
   const capacityError =
     !payload.error && payloadBytes > byteCapacity[design.errorLevel]
@@ -645,7 +658,8 @@ function valueOf(field: string): string {
 
 function inputField(field: string, label: string, type: string, placeholder: string, required = false, span = ""): string {
   const numeric = type === "number" ? ' step="any"' : "";
-  return `<label class="field-label${span === "full" ? " field-label--full" : ""}">${label}${required ? '<span aria-hidden="true"> *</span>' : ""}<input data-field="${field}" type="${type}" value="${valueOf(field)}" placeholder="${placeholder}"${required ? " required" : ""}${numeric} /></label>`;
+  const urlDescription = type === "url" ? ' aria-describedby="destination-access-check destination-access-note"' : "";
+  return `<label class="field-label${span === "full" ? " field-label--full" : ""}">${label}${required ? '<span aria-hidden="true"> *</span>' : ""}<input data-field="${field}" type="${type}" value="${valueOf(field)}" placeholder="${placeholder}"${required ? " required" : ""}${numeric}${urlDescription} /></label>`;
 }
 
 function textAreaField(field: string, label: string, placeholder: string, required = false, span = ""): string {

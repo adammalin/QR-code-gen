@@ -23,6 +23,14 @@ export function normalizeUrl(value: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+export function isOrnlDestination(value: string): boolean {
+  const { value: url, error } = createPayload("url", { url: value });
+  if (error) return false;
+  const host = new URL(url).hostname.replace(/\.$/, "");
+  return host === "ornl.sharepoint.com" || host === "ornl-my.sharepoint.com"
+    || (host.endsWith(".ornl.gov") && host !== "www.ornl.gov");
+}
+
 function escapeWifi(value: string): string {
   return value.replace(/([\\;,\":])/g, "\\$1");
 }
